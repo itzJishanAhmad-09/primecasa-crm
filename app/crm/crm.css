@@ -16,4 +16,6 @@
 .crm-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0}.crm-f{display:grid;gap:3px;font-size:12px;color:var(--mute,#6b6e76);font-weight:600}.crm-f.wide{grid-column:1/-1}
 .crm input,.crm select,.crm textarea,.crm-dialog input,.crm-dialog select,.crm-dialog textarea{font:inherit;padding:8px 10px;border:1px solid var(--line,#e5e5e8);border-radius:8px;max-width:100%}
 .crm-dialog textarea{width:100%;min-height:70px}.crm-log{border-left:2px solid var(--line,#e5e5e8);padding:2px 0 8px 10px;font-size:13px}
+.crm-queue{background:#f0f7ff;border:2px solid #c8102e;border-radius:12px;padding:16px;margin-bottom:16px}
+.crm-queue h2{margin:0}
 @media(max-width:700px){.crm-grid{grid-template-columns:1fr}}

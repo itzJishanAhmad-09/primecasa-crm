@@ -20,7 +20,7 @@ export const POST = handle(async (req, { params }) => {
   if (outcome === 'Not interested') {
     patch.stage = 'Lost';
   }
-  if (outcome === 'Callback requested' && !lead.nextFollowUp) {
+  if ((outcome === 'Callback requested' || outcome === 'No answer') && !lead.nextFollowUp) {
     const t = new Date(); t.setUTCDate(t.getUTCDate() + 1); t.setUTCHours(0, 0, 0, 0);
     patch.nextFollowUp = t;
   }

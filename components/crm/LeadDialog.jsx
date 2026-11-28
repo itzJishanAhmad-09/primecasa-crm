@@ -65,7 +65,7 @@ export default function LeadDialog({ lead, agents, properties, onSave, onDelete,
           </div>
           {lead.calls.length === 0 && <p className="crm-mute">No calls logged yet.</p>}
           {[...lead.calls].reverse().map((c, i) => (
-            <div className="crm-log" key={i}><b>{c.outcome}</b> Â· {fmtDate(c.date)} {c.time} Â· {c.by}<div className="crm-mute">{c.note}</div></div>
+            <div className="crm-log" key={i}><b>{c.outcome}</b> {'\u00B7'} {fmtDate(c.date)} {c.time} {'\u00B7'} {c.by}<div className="crm-mute">{c.note}</div></div>
           ))}
         </>
       )}
