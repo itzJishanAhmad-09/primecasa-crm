@@ -1,10 +1,12 @@
 'use client';
 import { useState } from 'react';
 
-export default function Settings({ properties, users, onAddProperty, onRemoveProperty, onAddAgent }) {
+export default function Settings({ properties, users, user, onAddProperty, onRemoveProperty, onAddAgent }) {
   const [prop, setProp] = useState({ n: '', t: '', p: '', u: '' });
-  const [agent, setAgent] = useState({ name: '', email: '', password: '', role: 'AGENT' });
+  const [agent, setAgent] = useState({ name: '', email: '', password: '', role: 'AGENT', managerId: '' });
   const [err, setErr] = useState('');
+  const isAdmin = user?.role === 'ADMIN';
+  const managers = users.filter((u) => u.role === 'MANAGER');
 
   async function addProp(e) {
     e.preventDefault(); setErr('');
@@ -14,7 +16,7 @@ export default function Settings({ properties, users, onAddProperty, onRemovePro
 
   async function addAgent(e) {
     e.preventDefault(); setErr('');
-    try { await onAddAgent(agent); setAgent({ name: '', email: '', password: '', role: 'AGENT' }); }
+    try { await onAddAgent(agent); setAgent({ name: '', email: '', password: '', role: 'AGENT', managerId: '' }); }
     catch (e) { setErr(e.message || 'Failed to add user'); }
   }
 
@@ -22,7 +24,8 @@ export default function Settings({ properties, users, onAddProperty, onRemovePro
     <div>
       {err && <div className="crm-card" style={{ color: '#c8102e' }}>{err}</div>}
 
-      <div className="crm-card">
+      {isAdmin && (
+        <div className="crm-card">
         <h2>Projects <em>{properties.length}</em></h2>
         <div className="crm-tbl">
           <table>
@@ -47,7 +50,8 @@ export default function Settings({ properties, users, onAddProperty, onRemovePro
           <input type="number" placeholder="Units" value={prop.u} onChange={e => setProp({ ...prop, u: e.target.value })} style={{ width: 90 }} />
           <button className="crm-btn pri" type="submit">Add project</button>
         </form>
-      </div>
+        </div>
+      )}
 
       <div className="crm-card">
         <h2>Users <em>{users.length}</em></h2>
@@ -66,8 +70,15 @@ export default function Settings({ properties, users, onAddProperty, onRemovePro
           <input type="password" placeholder="Password (8+)" value={agent.password} onChange={e => setAgent({ ...agent, password: e.target.value })} required minLength={8} />
           <select value={agent.role} onChange={e => setAgent({ ...agent, role: e.target.value })}>
             <option value="AGENT">Agent</option>
-            <option value="ADMIN">Admin</option>
+            {isAdmin && <option value="MANAGER">Manager</option>}
+            {isAdmin && <option value="ADMIN">Admin</option>}
           </select>
+          {isAdmin && agent.role === 'AGENT' && (
+            <select value={agent.managerId} onChange={e => setAgent({ ...agent, managerId: e.target.value })}>
+              <option value="">No manager</option>
+              {managers.map((manager) => <option key={manager.id} value={manager.id}>{manager.name}</option>)}
+            </select>
+          )}
           <button className="crm-btn pri" type="submit">Add user</button>
         </form>
       </div>

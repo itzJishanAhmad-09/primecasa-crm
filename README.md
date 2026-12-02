@@ -10,6 +10,20 @@ Copy into your project (keep the paths, or adjust the imports):
 The files import from `@/lib/crm-store`. Next.js sets up the `@/` alias by default.
 Open `/crm` and it works with no other dependencies.
 
+## Database and authentication
+
+The app uses Prisma with PostgreSQL. Apply the committed migrations with `npm run db:migrate`.
+The MVP schema includes Admin/Manager/Agent roles, manager-to-agent team links, lead
+activities, follow-ups, tags, and optional property interest. Existing lead stages and
+phone uniqueness are retained for compatibility while API validation is expanded.
+Leads can be imported from CSV or the first worksheet of an XLSX workbook (up to 2 MB
+and 2000 rows); header columns may include `name`, `phone`, `project`, `budget`, and `source`.
+
+Public registration is limited to creating the first Admin account. After that, an
+administrator must create team accounts. Set `JWT_SECRET` to a unique random value of
+at least 32 bytes; set `SEED_ADMIN_EMAIL` and `SEED_ADMIN_PASSWORD` before running
+`npm run db:seed`. The seed script does not use a built-in password.
+
 ## Connect your database
 All data goes through `storage` in `lib/crm-store.js`. Replace its two methods:
 

@@ -21,10 +21,10 @@ export const Due = ({ d }) =>
   );
 
 export const StageTag = ({ s }) => (
-  <span className={`crm-tag ${s === 'Booked' ? 'g' : s === 'New' || s === 'Lost' ? 'n' : ''}`}>{s}</span>
+  <span className={`crm-tag ${s === 'Won' ? 'g' : s === 'New' || s === 'Lost' ? 'n' : ''}`}>{s}</span>
 );
 
-export default function LeadsView({ leads, agents, onOpen, onLogCall }) {
+export default function LeadsView({ leads, agents, onOpen, onLogCall, onImport }) {
   const [q, setQ] = useState('');
   const [st, setSt] = useState('');
   const [src, setSrc] = useState('');
@@ -34,6 +34,8 @@ export default function LeadsView({ leads, agents, onOpen, onLogCall }) {
   const [queueIndex, setQueueIndex] = useState(0);
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
+  const [importStatus, setImportStatus] = useState('');
+  const [importing, setImporting] = useState(false);
 
   const budgets = useMemo(() => [...new Set(leads.map(l => l.budget).filter(Boolean))].sort(), [leads]);
 
@@ -90,6 +92,22 @@ export default function LeadsView({ leads, agents, onOpen, onLogCall }) {
     if (!created) return '';
     const days = Math.floor((new Date() - new Date(created + 'T00:00')) / 86400000);
     return days === 0 ? 'Today' : `${days}d`;
+  }
+
+  async function importFile(file) {
+    if (!file) return;
+    if (file.size > 2_000_000) {
+      setImportStatus('The file must be 2 MB or smaller.');
+      return;
+    }
+    setImporting(true);
+    setImportStatus('');
+    try {
+      const result = await onImport(file);
+      setImportStatus(`Imported ${result.imported}; duplicates ${result.duplicates}; invalid ${result.invalid}.`);
+    } finally {
+      setImporting(false);
+    }
   }
 
   return (
@@ -169,11 +187,28 @@ export default function LeadsView({ leads, agents, onOpen, onLogCall }) {
           <span className="crm-mute" style={{ alignSelf: 'center', fontSize: 12 }}>{rows.length} leads</span>
         </div>
         {!queueMode && (
-          <button className="crm-btn pri" onClick={startQueue} disabled={rows.length === 0}>
-            Start calling queue ({rows.length})
-          </button>
+          <div className="crm-row">
+            <label className="crm-btn">
+              {importing ? 'Importing...' : 'Import CSV/XLSX'}
+              <input
+                type="file"
+                accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                disabled={importing}
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = '';
+                  importFile(file).catch(() => setImportStatus('Import failed. Check the file and try again.'));
+                }}
+                hidden
+              />
+            </label>
+            <button className="crm-btn pri" onClick={startQueue} disabled={rows.length === 0}>
+              Start calling queue ({rows.length})
+            </button>
+          </div>
         )}
       </div>
+      {importStatus && <p className="crm-mute" role="status">{importStatus}</p>}
 
       {/* Table */}
       <div className="crm-tbl">

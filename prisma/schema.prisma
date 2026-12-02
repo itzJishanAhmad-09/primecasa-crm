@@ -9,7 +9,23 @@ datasource db {
 
 enum Role {
   ADMIN
+  MANAGER
   AGENT
+}
+
+enum ActivityType {
+  LEAD_CREATED
+  NOTE
+  CALL
+  STAGE_CHANGE
+  ASSIGNMENT
+  FOLLOW_UP
+}
+
+enum FollowUpStatus {
+  OPEN
+  COMPLETED
+  CANCELLED
 }
 
 model User {
@@ -23,11 +39,20 @@ model User {
   phone        String?
   teamSize     String?
   telephonyExtension String?
+  managerId    Int?
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
 
-  leads        Lead[]    @relation("LeadOwner")
-  calls        CallLog[]
+  manager       User?      @relation("ManagerTeam", fields: [managerId], references: [id], onDelete: SetNull)
+  teamMembers   User[]     @relation("ManagerTeam")
+  leads         Lead[]     @relation("LeadOwner")
+  createdLeads  Lead[]     @relation("LeadCreator")
+  calls         CallLog[]
+  activities    Activity[] @relation("ActivityActor")
+  assignedFollowUps FollowUp[] @relation("FollowUpAssignee")
+  createdFollowUps  FollowUp[] @relation("FollowUpCreator")
+
+  @@index([managerId])
 }
 
 model Lead {
@@ -42,16 +67,28 @@ model Lead {
   visited      Boolean    @default(false)
   nextFollowUp DateTime?
   visitDate    DateTime?
+  lostReason   String?
   ownerId      Int?
+  createdById  Int?
+  propertyId   Int?
   score        Int        @default(0) // NEW: Lead Score
   owner        User?      @relation("LeadOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  createdBy    User?      @relation("LeadCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  property     Property?  @relation(fields: [propertyId], references: [id], onDelete: SetNull)
   calls        CallLog[]
   messages     Message[]
+  activities   Activity[]
+  followUps    FollowUp[]
+  tags         LeadTag[]
   createdAt    DateTime   @default(now())
   updatedAt    DateTime   @updatedAt
 
   @@index([ownerId])
+  @@index([createdById])
+  @@index([propertyId])
   @@index([stage])
+  @@index([source])
+  @@index([ownerId, stage])
   @@index([nextFollowUp])
   @@index([createdAt])
 }
@@ -93,4 +130,61 @@ model Property {
   type       String?
   priceRange String?
   units      Int    @default(0)
+  leads      Lead[]
+}
+
+model Activity {
+  id        Int          @id @default(autoincrement())
+  leadId    Int
+  actorId   Int?
+  type      ActivityType
+  content   String?
+  fromStage String?
+  toStage   String?
+  createdAt DateTime     @default(now())
+
+  lead  Lead  @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  actor User? @relation("ActivityActor", fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([leadId, createdAt])
+  @@index([actorId])
+}
+
+model FollowUp {
+  id           Int             @id @default(autoincrement())
+  leadId       Int
+  assignedToId Int?
+  createdById  Int?
+  title        String
+  note         String?
+  dueAt        DateTime
+  status       FollowUpStatus  @default(OPEN)
+  completedAt  DateTime?
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+
+  lead       Lead  @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  assignedTo User? @relation("FollowUpAssignee", fields: [assignedToId], references: [id], onDelete: SetNull)
+  createdBy  User? @relation("FollowUpCreator", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([leadId, dueAt])
+  @@index([assignedToId, status, dueAt])
+  @@index([status, dueAt])
+}
+
+model Tag {
+  id        Int       @id @default(autoincrement())
+  name      String    @unique
+  createdAt DateTime  @default(now())
+  leads     LeadTag[]
+}
+
+model LeadTag {
+  leadId Int
+  tagId  Int
+  lead   Lead @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  tag    Tag  @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([leadId, tagId])
+  @@index([tagId])
 }

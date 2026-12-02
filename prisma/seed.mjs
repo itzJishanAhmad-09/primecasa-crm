@@ -2,8 +2,12 @@ import pkg from '@prisma/client';
 import bcrypt from 'bcryptjs';
 const prisma = new pkg.PrismaClient();
 
-const email = process.env.SEED_ADMIN_EMAIL || 'admin@theprimecasa.com';
-const password = process.env.SEED_ADMIN_PASSWORD || 'ChangeMe123!';
+const email = String(process.env.SEED_ADMIN_EMAIL || '').trim().toLowerCase();
+const password = process.env.SEED_ADMIN_PASSWORD || '';
+if (!email || password.length < 12 || new TextEncoder().encode(password).length > 72) {
+  throw new Error('Set SEED_ADMIN_EMAIL and a SEED_ADMIN_PASSWORD between 12 and 72 characters');
+}
+
 await prisma.user.upsert({
   where: { email },
   update: {},

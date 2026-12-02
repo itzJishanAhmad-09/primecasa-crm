@@ -2,9 +2,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { STAGES, SOURCES, OUTCOMES, fmtDate } from '@/lib/crm-store';
 
-const BLANK = { name: '', phone: '', project: '', budget: '', source: 'Facebook', stage: 'New', owner: '', next: '', visit: '', notes: '' };
+const BLANK = { name: '', phone: '', project: '', budget: '', source: 'Facebook', stage: 'New', owner: '', next: '', visit: '', notes: '', lostReason: '', tags: [] };
 
-export default function LeadDialog({ lead, agents, properties, onSave, onDelete, onLogCall, onClose }) {
+export default function LeadDialog({ lead, agents, userRole, properties, onSave, onDelete, onLogCall, onClose }) {
   const ref = useRef(null);
   const [f, setF] = useState(lead ?? BLANK);
   const [call, setCall] = useState({ outcome: 'Connected', note: '' });
@@ -43,13 +43,33 @@ export default function LeadDialog({ lead, agents, properties, onSave, onDelete,
         {field('Budget', 'budget', { placeholder: 'e.g. 75 L' })}
         {select('Source', 'source', SOURCES)}
         {select('Stage', 'stage', STAGES)}
-        {select('Owner', 'owner', agents, 'Unassigned')}
+        <label className="crm-f">Owner
+          <select
+            value={f.ownerId ?? ''}
+            disabled={userRole === 'AGENT'}
+            onChange={(e) => {
+              const selected = agents.find((agent) => String(agent.id) === e.target.value);
+              setF({ ...f, ownerId: selected?.id ?? null, owner: selected?.name ?? '' });
+            }}
+          >
+            <option value="">Unassigned</option>
+            {agents.map((agent) => <option key={agent.id} value={agent.id}>{agent.name}</option>)}
+          </select>
+        </label>
         {field('Next follow-up', 'next', { type: 'date' })}
         {field('Site visit date', 'visit', { type: 'date' })}
+        {f.stage === 'Lost' && field('Lost reason', 'lostReason', { required: true })}
+        <label className="crm-f">Tags
+          <input
+            value={(f.tags || []).join(', ')}
+            onChange={(e) => setF({ ...f, tags: e.target.value.split(',').map((tag) => tag.trim()).filter(Boolean) })}
+            placeholder="VIP, 3 BHK, urgent"
+          />
+        </label>
         <label className="crm-f wide">Notes<textarea value={f.notes ?? ''} onChange={set('notes')} /></label>
       </div>
       <div className="crm-row">
-        <button className="crm-btn pri" disabled={!f.name.trim()} onClick={() => { onSave(f); ref.current.close(); }}>
+        <button className="crm-btn pri" disabled={!f.name.trim() || (f.stage === 'Lost' && !f.lostReason?.trim())} onClick={() => { onSave(f); ref.current.close(); }}>
           {lead ? 'Save changes' : 'Add lead'}
         </button>
         {lead && <button className="crm-btn dng" onClick={() => { if (confirm('Delete this lead?')) { onDelete(lead.id); ref.current.close(); } }}>Delete lead</button>}
@@ -57,11 +77,21 @@ export default function LeadDialog({ lead, agents, properties, onSave, onDelete,
 
       {lead && (
         <>
+          <h3>Timeline</h3>
+          {lead.activities?.length === 0 && <p className="crm-mute">No activity yet.</p>}
+          {lead.activities?.map((activity) => (
+            <div className="crm-log" key={activity.id}>
+              <b>{activity.type.replaceAll('_', ' ')}</b> {'\u00B7'} {new Date(activity.createdAt).toLocaleString()}
+              {activity.actor && <> {'\u00B7'} {activity.actor}</>}
+              {activity.fromStage && activity.toStage && <div>{activity.fromStage} → {activity.toStage}</div>}
+              {activity.content && <div className="crm-mute">{activity.content}</div>}
+            </div>
+          ))}
           <h3>Call log</h3>
           <div className="crm-row">
             <select value={call.outcome} onChange={(e) => setCall({ ...call, outcome: e.target.value })}>{OUTCOMES.map((o) => <option key={o}>{o}</option>)}</select>
-            <input style={{ flex: 1, minWidth: 140 }} placeholder="What was discussed?" value={call.note} onChange={(e) => setCall({ ...call, note: e.target.value })} />
-            <button className="crm-btn" onClick={() => { onLogCall(lead.id, call); setCall({ outcome: 'Connected', note: '' }); }}>Log call</button>
+            <input style={{ flex: 1, minWidth: 140 }} placeholder={call.outcome === 'Not interested' ? 'Required: Lost reason' : 'What was discussed?'} value={call.note} onChange={(e) => setCall({ ...call, note: e.target.value })} />
+            <button className="crm-btn" disabled={call.outcome === 'Not interested' && !call.note.trim()} onClick={() => { onLogCall(lead.id, call); setCall({ outcome: 'Connected', note: '' }); }}>Log call</button>
           </div>
           {lead.calls.length === 0 && <p className="crm-mute">No calls logged yet.</p>}
           {[...lead.calls].reverse().map((c, i) => (

@@ -1,0 +1,513 @@
+[1mdiff --git a/.env.example b/.env.example[m
+[1mindex c64cc25..4454c7b 100644[m
+[1m--- a/.env.example[m
+[1m+++ b/.env.example[m
+[36m@@ -2,4 +2,4 @@[m
+ JWT_SECRET="replace-with-a-long-random-string"[m
+ CAPTURE_KEY="replace-with-another-random-string"[m
+ SEED_ADMIN_EMAIL="admin@theprimecasa.com"[m
+[31m-SEED_ADMIN_PASSWORD="ChangeMe123!"[m
+[32m+[m[32mSEED_ADMIN_PASSWORD="set-a-unique-password-of-at-least-12-characters"[m
+[1mdiff --git a/README.md b/README.md[m
+[1mindex e696fef..b27281e 100644[m
+[1m--- a/README.md[m
+[1m+++ b/README.md[m
+[36m@@ -10,6 +10,20 @@[m [mCopy into your project (keep the paths, or adjust the imports):[m
+ The files import from `@/lib/crm-store`. Next.js sets up the `@/` alias by default.[m
+ Open `/crm` and it works with no other dependencies.[m
+ [m
+[32m+[m[32m## Database and authentication[m
+[32m+[m
+[32m+[m[32mThe app uses Prisma with PostgreSQL. Apply the committed migrations with `npm run db:migrate`.[m
+[32m+[m[32mThe MVP schema includes Admin/Manager/Agent roles, manager-to-agent team links, lead[m
+[32m+[m[32mactivities, follow-ups, tags, and optional property interest. Existing lead stages and[m
+[32m+[m[32mphone uniqueness are retained for compatibility while API validation is expanded.[m
+[32m+[m[32mLeads can be imported from CSV or the first worksheet of an XLSX workbook (up to 2 MB[m
+[32m+[m[32mand 2000 rows); header columns may include `name`, `phone`, `project`, `budget`, and `source`.[m
+[32m+[m
+[32m+[m[32mPublic registration is limited to creating the first Admin account. After that, an[m
+[32m+[m[32madministrator must create team accounts. Set `JWT_SECRET` to a unique random value of[m
+[32m+[m[32mat least 32 bytes; set `SEED_ADMIN_EMAIL` and `SEED_ADMIN_PASSWORD` before running[m
+[32m+[m[32m`npm run db:seed`. The seed script does not use a built-in password.[m
+[32m+[m
+ ## Connect your database[m
+ All data goes through `storage` in `lib/crm-store.js`. Replace its two methods:[m
+ [m
+[1mdiff --git a/app/api/agents/route.js b/app/api/agents/route.js[m
+[1mindex caeb3af..fdb1a24 100644[m
+[1m--- a/app/api/agents/route.js[m
+[1m+++ b/app/api/agents/route.js[m
+[36m@@ -1,19 +1,69 @@[m
+ ﻿export const dynamic = 'force-dynamic';[m
+ [m
+ import { prisma } from '@/lib/db';[m
+[31m-import { handle, requireUser, requireAdmin, hashPassword, HttpError } from '@/lib/auth';[m
+[32m+[m[32mimport { handle, requireUser, requireAdmin, requireManager, hashPassword, HttpError, readJson } from '@/lib/auth';[m
+ [m
+ export const GET = handle(async () => {[m
+[31m-  await requireUser();[m
+[31m-  const users = await prisma.user.findMany({ where: { active: true }, select: { id: true, name: true, role: true }, orderBy: { name: 'asc' } });[m
+[32m+[m[32m  const user = await requireUser();[m
+[32m+[m[32m  const where = user.role === 'ADMIN'[m
+[32m+[m[32m    ? { active: true }[m
+[32m+[m[32m    : user.role === 'MANAGER'[m
+[32m+[m[32m      ? { active: true, OR: [{ id: user.id }, { managerId: user.id }] }[m
+[32m+[m[32m      : { id: user.id, active: true };[m
+[32m+[m[32m  const users = await prisma.user.findMany({[m
+[32m+[m[32m    where,[m
+[32m+[m[32m    select: { id: true, name: true, role: true, managerId: true },[m
+[32m+[m[32m    orderBy: { name: 'asc' },[m
+[32m+[m[32m  });[m
+   return Response.json(users);[m
+ });[m
+ export const POST = handle(async (req) => {[m
+[31m-  await requireAdmin();[m
+[31m-  const { name, email, password, role } = await req.json();[m
+[31m-  if (!name || !email || String(password || '').length < 8) throw new HttpError(400, 'Name, email and an 8+ character password are required');[m
+[31m-  if (await prisma.user.findUnique({ where: { email: email.toLowerCase() } })) throw new HttpError(409, 'Email already in use');[m
+[31m-  const u = await prisma.user.create({ data: { name, email: email.toLowerCase(), passwordHash: await hashPassword(password), role: role === 'ADMIN' ? 'ADMIN' : 'AGENT' } });[m
+[31m-  return Response.json({ id: u.id, name: u.name, role: u.role }, { status: 201 });[m
+[32m+[m[32m  const creator = await requireManager();[m
+[32m+[m[32m  const body = await readJson(req);[m
+[32m+[m[32m  if (!body || typeof body !== 'object' || Array.isArray(body)) {[m
+[32m+[m[32m    throw new HttpError(400, 'A JSON object is required');[m
+[32m+[m[32m  }[m
+[32m+[m[32m  const name = typeof body.name === 'string' ? body.name.trim() : '';[m
+[32m+[m[32m  const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';[m
+[32m+[m[32m  const password = typeof body.password === 'string' ? body.password : '';[m
+[32m+[m[32m  const role = body.role || 'AGENT';[m
+[32m+[m[32m  const roles = creator.role === 'ADMIN' ? ['ADMIN', 'MANAGER', 'AGENT'] : ['AGENT'];[m
+[32m+[m[32m  const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;[m
+[32m+[m[32m  const passwordBytes = new TextEncoder().encode(password).length;[m
+[32m+[m[32m  if (!name || name.length > 120 || !emailPattern.test(email) || email.length > 254 ||[m
+[32m+[m[32m      password.length < 8 || passwordBytes > 72 || !roles.includes(role)) {[m
+[32m+[m[32m    throw new HttpError(400, 'Provide a valid name, email, password and role');[m
+[32m+[m[32m  }[m
+[32m+[m[32m  const managerId = creator.role === 'MANAGER' ? creator.id : body.managerId;[m
+[32m+[m[32m  let assignedManagerId = null;[m
+[32m+[m[32m  if (role === 'AGENT' && managerId !== undefined && managerId !== null && managerId !== '') {[m
+[32m+[m[32m    assignedManagerId = Number(managerId);[m
+[32m+[m[32m    if (!Number.isSafeInteger(assignedManagerId) || assignedManagerId < 1) {[m
+[32m+[m[32m      throw new HttpError(400, 'Invalid manager');[m
+[32m+[m[32m    }[m
+[32m+[m[32m    const manager = await prisma.user.findFirst({[m
+[32m+[m[32m      where: { id: assignedManagerId, role: 'MANAGER', active: true },[m
+[32m+[m[32m      select: { id: true },[m
+[32m+[m[32m    });[m
+[32m+[m[32m    if (!manager) throw new HttpError(400, 'Invalid manager');[m
+[32m+[m[32m  }[m
+[32m+[m[32m  try {[m
+[32m+[m[32m    const user = await prisma.user.create({[m
+[32m+[m[32m      data: {[m
+[32m+[m[32m        name,[m
+[32m+[m[32m        email,[m
+[32m+[m[32m        passwordHash: await hashPassword(password),[m
+[32m+[m[32m        role,[m
+[32m+[m[32m        managerId: role === 'AGENT' ? assignedManagerId : null,[m
+[32m+[m[32m      },[m
+[32m+[m[32m    });[m
+[32m+[m[32m    return Response.json([m
+[32m+[m[32m      { id: user.id, name: user.name, role: user.role, managerId: user.managerId },[m
+[32m+[m[32m      { status: 201 },[m
+[32m+[m[32m    );[m
+[32m+[m[32m  } catch (error) {[m
+[32m+[m[32m    if (error && error.code === 'P2002') throw new HttpError(409, 'Email already in use');[m
+[32m+[m[32m    throw error;[m
+[32m+[m[32m  }[m
+ });[m
+ [m
+[1mdiff --git a/app/api/auth/me/route.js b/app/api/auth/me/route.js[m
+[1mindex 5017857..e9f6c2d 100644[m
+[1m--- a/app/api/auth/me/route.js[m
+[1m+++ b/app/api/auth/me/route.js[m
+[36m@@ -1,5 +1,8 @@[m
+ ﻿export const dynamic = 'force-dynamic';[m
+ [m
+ import { handle, requireUser } from '@/lib/auth';[m
+[31m-export const GET = handle(async () => { const u = await requireUser(); return Response.json({ id: u.id, name: u.name, role: u.role }); });[m
+[32m+[m[32mexport const GET = handle(async () => {[m
+[32m+[m[32m  const u = await requireUser();[m
+[32m+[m[32m  return Response.json({ id: u.id, name: u.name, role: u.role, managerId: u.managerId });[m
+[32m+[m[32m});[m
+ [m
+[1mdiff --git a/app/api/auth/register/route.js b/app/api/auth/register/route.js[m
+[1mindex c298306..f524640 100644[m
+[1m--- a/app/api/auth/register/route.js[m
+[1m+++ b/app/api/auth/register/route.js[m
+[36m@@ -1,31 +1,56 @@[m
+ ﻿export const dynamic = 'force-dynamic';[m
+ [m
+ import { prisma } from '@/lib/db';[m
+[31m-import { handle, HttpError, hashPassword, startSession } from '@/lib/auth';[m
+[32m+[m[32mimport { handle, HttpError, hashPassword, readJson, startSession } from '@/lib/auth';[m
+ [m
+ export const POST = handle(async (req) => {[m
+[31m-  const { name, email, password, companyName, phone, teamSize } = await req.json();[m
+[31m-  [m
+[31m-  if (!name || !email || String(password || '').length < 8) {[m
+[31m-    throw new HttpError(400, 'Name, email and an 8+ character password are required');[m
+[32m+[m[32m  const body = await readJson(req);[m
+[32m+[m[32m  if (!body || typeof body !== 'object' || Array.isArray(body)) {[m
+[32m+[m[32m    throw new HttpError(400, 'A JSON object is required');[m
+   }[m
+[31m-  [m
+[31m-  if (await prisma.user.findUnique({ where: { email: email.toLowerCase() } })) {[m
+[31m-    throw new HttpError(409, 'Email already in use');[m
+[32m+[m[32m  const name = typeof body.name === 'string' ? body.name.trim() : '';[m
+[32m+[m[32m  const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';[m
+[32m+[m[32m  const password = typeof body.password === 'string' ? body.password : '';[m
+[32m+[m[32m  const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;[m
+[32m+[m[32m  const passwordBytes = new TextEncoder().encode(password).length;[m
+[32m+[m
+[32m+[m[32m  if (!name || name.length > 120 || !emailPattern.test(email) || email.length > 254 ||[m
+[32m+[m[32m      password.length < 8 || passwordBytes > 72) {[m
+[32m+[m[32m    throw new HttpError(400, 'Enter a valid name and email, and a password of at least 8 characters (72 bytes max)');[m
+[32m+[m[32m  }[m
+[32m+[m
+[32m+[m[32m  const companyName = typeof body.companyName === 'string' ? body.companyName.trim() : '';[m
+[32m+[m[32m  const phone = typeof body.phone === 'string' ? body.phone.trim() : '';[m
+[32m+[m[32m  const teamSize = typeof body.teamSize === 'string' ? body.teamSize.trim() : '';[m
+[32m+[m[32m  const passwordHash = await hashPassword(password);[m
+[32m+[m
+[32m+[m[32m  let u;[m
+[32m+[m[32m  try {[m
+[32m+[m[32m    u = await prisma.$transaction(async (tx) => {[m
+[32m+[m[32m      if (await tx.user.count() !== 0) {[m
+[32m+[m[32m        throw new HttpError(409, 'Registration is closed. Ask an administrator to create your account.');[m
+[32m+[m[32m      }[m
+[32m+[m[32m      return tx.user.create({[m
+[32m+[m[32m        data: {[m
+[32m+[m[32m          name,[m
+[32m+[m[32m          email,[m
+[32m+[m[32m          passwordHash,[m
+[32m+[m[32m          role: 'ADMIN',[m
+[32m+[m[32m          companyName: companyName.slice(0, 160) || null,[m
+[32m+[m[32m          phone: phone.slice(0, 40) || null,[m
+[32m+[m[32m          teamSize: teamSize.slice(0, 40) || null,[m
+[32m+[m[32m        },[m
+[32m+[m[32m      });[m
+[32m+[m[32m    }, { isolationLevel: 'Serializable' });[m
+[32m+[m[32m  } catch (error) {[m
+[32m+[m[32m    if (error instanceof HttpError) throw error;[m
+[32m+[m[32m    if (error && error.code === 'P2034') {[m
+[32m+[m[32m      throw new HttpError(409, 'Registration is closed. Ask an administrator to create your account.');[m
+[32m+[m[32m    }[m
+[32m+[m[32m    if (error && error.code === 'P2002') throw new HttpError(409, 'Email already in use');[m
+[32m+[m[32m    throw error;[m
+   }[m
+ [m
+[31m-  const u = await prisma.user.create({ [m
+[31m-    data: { [m
+[31m-      name, [m
+[31m-      email: email.toLowerCase(), [m
+[31m-      passwordHash: await hashPassword(password), [m
+[31m-      role: 'ADMIN',[m
+[31m-      companyName: companyName || null,[m
+[31m-      phone: phone || null,[m
+[31m-      teamSize: teamSize || null[m
+[31m-    } [m
+[31m-  });[m
+[31m-  [m
+   await startSession(u);[m
+   return Response.json({ name: u.name, role: u.role }, { status: 201 });[m
+ });[m
+[1mdiff --git a/app/api/leads/[id]/activities/route.js b/app/api/leads/[id]/activities/route.js[m
+[1mnew file mode 100644[m
+[1mindex 0000000..09152f9[m
+[1m--- /dev/null[m
+[1m+++ b/app/api/leads/[id]/activities/route.js[m
+[36m@@ -0,0 +1,32 @@[m
+[32m+[m[32mexport const dynamic = 'force-dynamic';[m
+[32m+[m
+[32m+[m[32mimport { prisma } from '@/lib/db';[m
+[32m+[m[32mimport { handle, requireUser, readJson, HttpError } from '@/lib/auth';[m
+[32m+[m[32mimport { findLeadFor } from '@/lib/leads';[m
+[32m+[m
+[32m+[m[32mexport const GET = handle(async (_req, { params }) => {[m
+[32m+[m[32m  const user = await requireUser();[m
+[32m+[m[32m  const lead = await findLeadFor(user, (await params).id);[m
+[32m+[m[32m  const activities = await prisma.activity.findMany({[m
+[32m+[m[32m    where: { leadId: lead.id },[m
+[32m+[m[32m    include: { actor: { select: { id: true, name: true } } },[m
+[32m+[m[32m    orderBy: { createdAt: 'desc' },[m
+[32m+[m[32m    take: 100,[m
+[32m+[m[32m  });[m
+[32m+[m[32m  return Response.json(activities);[m
+[32m+[m[32m});[m
+[32m+[m
+[32m+[m[32mexport const POST = handle(async (req, { params }) => {[m
+[32m+[m[32m  const user = await requireUser();[m
+[32m+[m[32m  const lead = await findLeadFor(user, (await params).id);[m
+[32m+[m[32m  const body = await readJson(req);[m
+[32m+[m[32m  const content = typeof body?.content === 'string' ? body.content.trim() : '';[m
+[32m+[m[32m  if (!content || content.length > 5000) {[m
+[32m+[m[32m    throw new HttpError(400, 'A note between 1 and 5000 characters is required');[m
+[32m+[m[32m  }[m
+[32m+[m[32m  const activity = await prisma.activity.create({[m
+[32m+[m[32m    data: { leadId: lead.id, actorId: user.id, type: 'NOTE', content },[m
+[32m+[m[32m    include: { actor: { select: { id: true, name: true } } },[m
+[32m+[m[32m  });[m
+[32m+[m[32m  return Response.json(activity, { status: 201 });[m
+[32m+[m[32m});[m
+[1mdiff --git a/app/api/leads/[id]/calls/route.js b/app/api/leads/[id]/calls/route.js[m
+[1mindex 7280fac..f1d42ca 100644[m
+[1m--- a/app/api/leads/[id]/calls/route.js[m
+[1m+++ b/app/api/leads/[id]/calls/route.js[m
+[36m@@ -1,14 +1,22 @@[m
+ export const dynamic = 'force-dynamic';[m
+ [m
+ import { prisma } from '@/lib/db';[m
+[31m-import { handle, requireUser, HttpError } from '@/lib/auth';[m
+[32m+[m[32mimport { handle, requireUser, HttpError, readJson } from '@/lib/auth';[m
+ import { INCLUDE, OUTCOMES, serialize, findLeadFor, calculateScore } from '@/lib/leads';[m
+ [m
+ export const POST = handle(async (req, { params }) => {[m
+   const u = await requireUser();[m
+   const lead = await findLeadFor(u, (await params).id);[m
+[31m-  const { outcome, note } = await req.json();[m
+[32m+[m[32m  const body = await readJson(req);[m
+[32m+[m[32m  const outcome = body?.outcome;[m
+[32m+[m[32m  const note = body?.note;[m
+   if (!OUTCOMES.includes(outcome)) throw new HttpError(400, 'Invalid outcome');[m
+[32m+[m[32m  if (note !== undefined && (typeof note !== 'string' || note.length > 2000)) {[m
+[32m+[m[32m    throw new HttpError(400, 'Call notes must be 2000 characters or fewer');[m
+[32m+[m[32m  }[m
+[32m+[m[32m  if (outcome === 'Not interested' && !String(note || '').trim()) {[m
+[32m+[m[32m    throw new HttpError(400, 'Add a Lost reason in the call notes');[m
+[32m+[m[32m  }[m
+ [m
+   const patch = {};[m
+   let newScore = lead.score || 0;[m
+[36m@@ -19,6 +27,7 @@[m [mexport const POST = handle(async (req, { params }) => {[m
+   }[m
+   if (outcome === 'Not interested') {[m
+     patch.stage = 'Lost';[m
+[32m+[m[32m    patch.lostReason = String(note).trim();[m
+   }[m
+   if ((outcome === 'Callback requested' || outcome === 'No answer') && !lead.nextFollowUp) {[m
+     const t = new Date(); t.setUTCDate(t.getUTCDate() + 1); t.setUTCHours(0, 0, 0, 0);[m
+[36m@@ -28,8 +37,19 @@[m [mexport const POST = handle(async (req, { params }) => {[m
+   patch.score = newScore;[m
+ [m
+   const updated = await prisma.$transaction(async (tx) => {[m
+[31m-    await tx.callLog.create({ data: { leadId: lead.id, agentId: u.id, outcome, note: String(note || '').slice(0, 2000) } });[m
+[31m-    return tx.lead.update({ where: { id: lead.id }, data: patch, include: INCLUDE });[m
+[32m+[m[32m    await tx.callLog.create({ data: { leadId: lead.id, agentId: u.id, outcome, note: note || null } });[m
+[32m+[m[32m    const result = await tx.lead.update({ where: { id: lead.id }, data: patch, include: INCLUDE });[m
+[32m+[m[32m    await tx.activity.create({[m
+[32m+[m[32m      data: {[m
+[32m+[m[32m        leadId: lead.id,[m
+[32m+[m[32m        actorId: u.id,[m
+[32m+[m[32m        type: 'CALL',[m
+[32m+[m[32m        content: `${outcome}${note ? `: ${note}` : ''}`,[m
+[32m+[m[32m        fromStage: result.stage === lead.stage ? null : lead.stage,[m
+[32m+[m[32m        toStage: result.stage === lead.stage ? null : result.stage,[m
+[32m+[m[32m      },[m
+[32m+[m[32m    });[m
+[32m+[m[32m    return tx.lead.findUnique({ where: { id: result.id }, include: INCLUDE });[m
+   });[m
+   return Response.json(serialize(updated), { status: 201 });[m
+ });[m
+\ No newline at end of file[m
+[1mdiff --git a/app/api/leads/[id]/route.js b/app/api/leads/[id]/route.js[m
+[1mindex 87763ca..07d579d 100644[m
+[1m--- a/app/api/leads/[id]/route.js[m
+[1m+++ b/app/api/leads/[id]/route.js[m
+[36m@@ -1,8 +1,8 @@[m
+ export const dynamic = 'force-dynamic';[m
+ [m
+ import { prisma } from '@/lib/db';[m
+[31m-import { handle, requireUser } from '@/lib/auth';[m
+[31m-import { INCLUDE, serialize, findLeadFor, leadData, calculateScore } from '@/lib/leads';[m
+[32m+[m[32mimport { handle, requireUser, readJson, HttpError } from '@/lib/auth';[m
+[32m+[m[32mimport { INCLUDE, serialize, findLeadFor, leadData, calculateScore, replaceLeadTags } from '@/lib/leads';[m
+ [m
+ export const GET = handle(async (_req, { params }) => {[m
+   const u = await requireUser();[m
+[36m@@ -12,19 +12,52 @@[m [mexport const GET = handle(async (_req, { params }) => {[m
+ export const PATCH = handle(async (req, { params }) => {[m
+   const u = await requireUser();[m
+   const existing = await findLeadFor(u, (await params).id);[m
+[31m-  const body = await req.json();[m
+[31m-  const data = await leadData(body, u);[m
+[32m+[m[32m  const body = await readJson(req);[m
+[32m+[m[32m  const data = await leadData(body, u, existing);[m
+[32m+[m[32m  const tagNames = data.tagNames;[m
+[32m+[m[32m  delete data.tagNames;[m
+ [m
+[31m-  // Calculate Score on Stage Change[m
+   if (data.stage && data.stage !== existing.stage) {[m
+[31m-    if (data.stage === 'Booked' && existing.stage !== 'Booked') {[m
+[31m-      data.score = calculateScore(existing.score || 0, 'Booked');[m
+[32m+[m[32m    if (data.stage === 'Site Visit') {[m
+[32m+[m[32m      data.score = calculateScore(existing.score || 0, 'Site Visit');[m
+[32m+[m[32m    } else if (data.stage === 'Won') {[m
+[32m+[m[32m      data.score = calculateScore(existing.score || 0, 'Won');[m
+     }[m
+   }[m
+ [m
+[32m+[m[32m  const nextStage = data.stage || existing.stage;[m
+[32m+[m[32m  const lostReason = data.lostReason === undefined ? existing.lostReason : data.lostReason;[m
+[32m+[m[32m  if (nextStage === 'Lost' && !lostReason) throw new HttpError(400, 'A reason is required when marking a lead Lost');[m
+[32m+[m
+   if (body.visit !== undefined && body.visited === undefined && body.visit !== (existing.visitDate?.toISOString().slice(0, 10) || '')) data.visited = false;[m
+[31m-  const lead = await prisma.lead.update({ where: { id: existing.id }, data, include: INCLUDE });[m
+[31m-  return Response.json(serialize(lead));[m
+[32m+[m[32m  const updated = await prisma.$transaction(async (tx) => {[m
+[32m+[m[32m    const lead = await tx.lead.update({ where: { id: existing.id }, data, include: INCLUDE });[m
+[32m+[m[32m    if (tagNames) await replaceLeadTags(tx, lead.id, tagNames);[m
+[32m+[m[32m    if (data.stage && data.stage !== existing.stage) {[m
+[32m+[m[32m      await tx.activity.create({[m
+[32m+[m[32m        data: {[m
+[32m+[m[32m          leadId: lead.id,[m
+[32m+[m[32m          actorId: u.id,[m
+[32m+[m[32m          type: 'STAGE_CHANGE',[m
+[32m+[m[32m          fromStage: existing.stage,[m
+[32m+[m[32m          toStage: data.stage,[m
+[32m+[m[32m          content: data.lostReason || existing.lostReason || null,[m
+[32m+[m[32m        },[m
+[32m+[m[32m      });[m
+[32m+[m[32m    }[m
+[32m+[m[32m    if (data.ownerId !== undefined && data.ownerId !== existing.ownerId) {[m
+[32m+[m[32m      await tx.activity.create({[m
+[32m+[m[32m        data: { leadId: lead.id, actorId: u.id, type: 'ASSIGNMENT', content: `Assigned to ${lead.owner?.name || 'Unassigned'}` },[m
+[32m+[m[32m      });[m
+[32m+[m[32m    }[m
+[32m+[m[32m    if (data.notes !== undefined && data.notes !== existing.notes) {[m
+[32m+[m[32m      await tx.activity.create({[m
+[32m+[m[32m        data: { leadId: lead.id, actorId: u.id, type: 'NOTE', content: data.notes || 'Notes cleared' },[m
+[32m+[m[32m      });[m
+[32m+[m[32m    }[m
+[32m+[m[32m    return tx.lead.findUnique({ where: { id: lead.id }, include: INCLUDE });[m
+[32m+[m[32m  });[m
+[32m+[m[32m  return Response.json(serialize(updated));[m
+ });[m
+ [m
+ export const DELETE = handle(async (_req, { params }) => {[m
+[1mdiff --git a/app/api/leads/import/route.js b/app/api/leads/import/route.js[m
+[1mindex 47eeb53..4a4805d 100644[m
+[1m--- a/app/api/leads/import/route.js[m
+[1m+++ b/app/api/leads/import/route.js[m
+[36m@@ -1,14 +1,181 @@[m
+ ﻿export const dynamic = 'force-dynamic';[m
+ [m
+ import { prisma } from '@/lib/db';[m
+[31m-import { handle, requireUser } from '@/lib/auth';[m
+[32m+[m[32mimport { handle, requireUser, readJson, HttpError } from '@/lib/auth';[m
+[32m+[m[32mimport { normalizePhone } from '@/lib/leads';[m
+[32m+[m[32mimport ExcelJS from 'exceljs';[m
+[32m+[m
+[32m+[m[32mfunction parseCsv(text) {[m
+[32m+[m[32m  const rows = [];[m
+[32m+[m[32m  let row = [];[m
+[32m+[m[32m  let field = '';[m
+[32m+[m[32m  let quoted = false;[m
+[32m+[m[32m  for (let i = 0; i < text.length; i += 1) {[m
+[32m+[m[32m    const char = text[i];[m
+[32m+[m[32m    if (quoted && char === '"' && text[i + 1] === '"') {[m
+[32m+[m[32m      field += '"';[m
+[32m+[m[32m      i += 1;[m
+[32m+[m[32m    } else if (char === '"') {[m
+[32m+[m[32m      quoted = !quoted;[m
+[32m+[m[32m    } else if (!quoted && char === ',') {[m
+[32m+[m[32m      row.push(field.trim());[m
+[32m+[m[32m      field = '';[m
+[32m+[m[32m    } else if (!quoted && (char === '\n' || char === '\r')) {[m
+[32m+[m[32m      if (char === '\r' && text[i + 1] === '\n') i += 1;[m
+[32m+[m[32m      row.push(field.trim());[m
+[32m+[m[32m      if (row.some(Boolean)) rows.push(row);[m
+[32m+[m[32m      row = [];[m
+[32m+[m[32m      field = '';[m
+[32m+[m[32m    } else {[m
+[32m+[m[32m      field += char;[m
+[32m+[m[32m    }[m
+[32m+[m[32m  }[m
+[32m+[m[32m  if (quoted) throw new HttpError(400, 'CSV contains an unclosed quoted field');[m
+[32m+[m[32m  row.push(field.trim());[m
+[32m+[m[32m  if (row.some(Boolean)) rows.push(row);[m
+[32m+[m[32m  return rows;[m
+[32m+[m[32m}[m
+[32m+[m
+[32m+[m[32masync function parseWorkbook(file) {[m
+[32m+[m[32m  const workbook = new ExcelJS.Workbook();[m
+[32m+[m[32m  await workbook.xlsx.load(Buffer.from(await file.arrayBuffer()));[m
+[32m+[m[32m  const sheet = workbook.worksheets[0];[m
+[32m+[m[32m  if (!sheet) throw new HttpError(400, 'The workbook has no worksheets');[m
+[32m+[m[32m  if (sheet.rowCount > 2001) throw new HttpError(400, 'A maximum of 2000 leads can be imported at once');[m
+[32m+[m
+[32m+[m[32m  const rows = [];[m
+[32m+[m[32m  sheet.eachRow({ includeEmpty: false }, (row) => {[m
+[32m+[m[32m    const values = [];[m
+[32m+[m[32m    for (let column = 1; column <= sheet.columnCount; column += 1) {[m
+[32m+[m[32m      let value = row.getCell(column).value;[m
+[32m+[m[32m      if (value instanceof Date) value = value.toISOString().slice(0, 10);[m
+[32m+[m[32m      else if (value && typeof value === 'object') {[m
+[32m+[m[32m        if (Array.isArray(value.richText)) value = value.richText.map((part) => part.text).join('');[m
+[32m+[m[32m        else if (value.text !== undefined) value = value.text;[m
+[32m+[m[32m        else if (value.result !== undefined) value = value.result;[m
+[32m+[m[32m        else value = '';[m
+[32m+[m[32m      }[m
+[32m+[m[32m      values.push(String(value ?? '').trim());[m
+[32m+[m[32m    }[m
+[32m+[m[32m    if (values.some(Boolean)) rows.push(values);[m
+[32m+[m[32m  });[m
+[32m+[m[32m  return rows;[m
+[32m+[m[32m}[m
+ [m
+ export const POST = handle(async (req) => {[m
+   const u = await requireUser();[m
+[31m-  const { text } = await req.json();[m
+[31m-  const data = String(text || '').split('\n').map((r) => r.split(',').map((s) => s.trim())).filter((p) => p[0]).slice(0, 2000)[m
+[31m-    .map((p) => ({ name: p[0], phone: p[1] || '', project: p[2] || null, source: p[3] || 'Website', ownerId: u.role === 'ADMIN' ? null : u.id }));[m
+[31m-  const r = await prisma.lead.createMany({ data, skipDuplicates: true });[m
+[31m-  return Response.json({ imported: r.count });[m
+[32m+[m[32m  const contentType = req.headers.get('content-type') || '';[m
+[32m+[m[32m  let rows;[m
+[32m+[m[32m  if (contentType.includes('multipart/form-data')) {[m
+[32m+[m[32m    const form = await req.formData();[m
+[32m+[m[32m    const file = form.get('file');[m
+[32m+[m[32m    if (!file || typeof file === 'string' || typeof file.arrayBuffer !== 'function') {[m
+[32m+[m[32m      throw new HttpError(400, 'Upload a CSV or XLSX file');[m
+[32m+[m[32m    }[m
+[32m+[m[32m    if (file.size > 2_000_000) throw new HttpError(400, 'The file must be 2 MB or smaller');[m
+[32m+[m[32m    const fileName = String(file.name || '').toLowerCase();[m
+[32m+[m[32m    if (fileName.endsWith('.csv')) rows = parseCsv(await file.text());[m
+[32m+[m[32m    else if (fileName.endsWith('.xlsx')) rows = await parseWorkbook(file);[m
+[32m+[m[32m    else throw new HttpError(400, 'Only CSV and XLSX files are supported');[m
+[32m+[m[32m  } else {[m
+[32m+[m[32m    const body = await readJson(req);[m
+[32m+[m[32m    if (typeof body?.text !== 'string' || !body.text.trim() || body.text.length > 2_000_000) {[m
+[32m+[m[32m      throw new HttpError(400, 'CSV text is required and must be 2 MB or smaller');[m
+[32m+[m[32m    }[m
+[32m+[m[32m    rows = parseCsv(body.text);[m
+[32m+[m[32m  }[m
+[32m+[m[32m  const header = rows[0]?.map((value) => value.toLowerCase());[m
+[32m+[m[32m  const hasHeader = header?.includes('name') && header.includes('phone');[m
+[32m+[m[32m  const columns = hasHeader[m
+[32m+[m[32m    ? { name: header.indexOf('name'), phone: header.indexOf('phone'), project: header.indexOf('project'), budget: header.indexOf('budget'), source: header.indexOf('source') }[m
+[32m+[m[32m    : { name: 0, phone: 1, project: 2, budget: -1, source: 3 };[m
+[32m+[m[32m  const dataRows = rows.slice(hasHeader ? 1 : 0);[m
+[32m+[m[32m  if (dataRows.length > 2000) throw new HttpError(400, 'A maximum of 2000 leads can be imported at once');[m
+[32m+[m
+[32m+[m[32m  const importRows = [];[m
+[32m+[m[32m  const invalidRows = [];[m
+[32m+[m[32m  const seen = new Set();[m
+[32m+[m[32m  let duplicates = 0;[m
+[32m+[m[32m  dataRows.forEach((row, index) => {[m
+[32m+[m[32m    const get = (column) => column >= 0 ? row[column] || '' : '';[m
+[32m+[m[32m    const name = get(columns.name).trim();[m
+[32m+[m[32m    try {[m
+[32m+[m[32m      if (!name || name.length > 120) throw new Error('Name is required and must be 120 characters or fewer');[m
+[32m+[m[32m      const phone = normalizePhone(get(columns.phone));[m
+[32m+[m[32m      if (seen.has(phone)) {[m
+[32m+[m[32m        duplicates += 1;[m
+[32m+[m[32m        return;[m
+[32m+[m[32m      }[m
+[32m+[m[32m      seen.add(phone);[m
+[32m+[m[32m      importRows.push({[m
+[32m+[m[32m        data: {[m
+[32m+[m[32m          name,[m
+[32m+[m[32m          phone,[m
+[32m+[m[32m          project: get(columns.project).slice(0, 300) || null,[m
+[32m+[m[32m          budget: get(columns.budget).slice(0, 100) || null,[m
+[32m+[m[32m          source: get(columns.sou

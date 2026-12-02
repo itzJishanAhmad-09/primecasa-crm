@@ -1,14 +1,13 @@
 ﻿export const dynamic = 'force-dynamic';
 
 import { prisma } from '@/lib/db';
-import { handle, requireUser, HttpError } from '@/lib/auth';
+import { handle, requireUser, HttpError, readJson } from '@/lib/auth';
+import { findLeadFor } from '@/lib/leads';
 
 export const POST = handle(async (req) => {
   const user = await requireUser();
-  const { leadId } = await req.json();
-  
-  const lead = await prisma.lead.findUnique({ where: { id: Number(leadId) } });
-  if (!lead) throw new HttpError(404, 'Lead not found');
+  const body = await readJson(req);
+  const lead = await findLeadFor(user, body?.leadId);
   
   if (!user.telephonyExtension) {
     throw new HttpError(400, 'Please ask your Admin to set your Phone Number (telephonyExtension) in the database before calling.');

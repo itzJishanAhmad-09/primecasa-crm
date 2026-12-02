@@ -2,7 +2,7 @@
 import { fmtDate } from '@/lib/crm-store';
 
 export default function Bookings({ leads, onOpen }) {
-  const booked = leads.filter(l => l.stage === 'Booked').sort((a,b) => (b.created || '').localeCompare(a.created || ''));
+  const booked = leads.filter(l => l.stage === 'Won').sort((a,b) => (b.created || '').localeCompare(a.created || ''));
 
   function exportCsv() {
     const rows = [['Name','Phone','Project','Budget','Owner','Created','Notes']];
@@ -26,7 +26,7 @@ export default function Bookings({ leads, onOpen }) {
       <div className="crm-tbl">
         <table>
           <thead>
-            <tr><th>Customer</th><th>Project</th><th>Budget</th><th>Owner</th><th>Booked on</th></tr>
+            <tr><th>Customer</th><th>Project</th><th>Budget</th><th>Owner</th><th>Won on</th></tr>
           </thead>
           <tbody>
             {booked.map(l => (
@@ -39,7 +39,7 @@ export default function Bookings({ leads, onOpen }) {
               </tr>
             ))}
             {booked.length === 0 && (
-              <tr><td colSpan={5} className="crm-mute">No bookings yet. Move a lead to "Booked" stage to see it here.</td></tr>
+              <tr><td colSpan={5} className="crm-mute">No won deals yet. Move a lead to "Won" stage to see it here.</td></tr>
             )}
           </tbody>
         </table>

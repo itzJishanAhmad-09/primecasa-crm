@@ -14,17 +14,20 @@
   "dependencies": {
     "@prisma/client": "^5.22.0",
     "bcryptjs": "^2.4.3",
+    "exceljs": "^4.4.0",
     "jose": "^5.9.6",
-    "next": "^14.2.15",
-    "react": "^18.3.1",
-    "react-dom": "^18.3.1",
-    "sip.js": "^0.21.2",
-    "prisma": "^5.22.0"
+    "next": "^16.4.6",
+    "prisma": "^5.22.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "sip.js": "^0.21.2"
   },
-  "devDependencies": {},
   "allowScripts": {
     "@prisma/client@5.22.0": true,
     "@prisma/engines@5.22.0": true,
     "prisma@5.22.0": true
+  },
+  "overrides": {
+    "uuid": "^11.1.1"
   }
 }
