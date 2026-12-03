@@ -24,6 +24,23 @@ administrator must create team accounts. Set `JWT_SECRET` to a unique random val
 at least 32 bytes; set `SEED_ADMIN_EMAIL` and `SEED_ADMIN_PASSWORD` before running
 `npm run db:seed`. The seed script does not use a built-in password.
 
+### Password reset email
+
+The login page's reset flow uses Resend. Verify a sender domain in Resend, then set:
+
+- `RESEND_API_KEY`: Resend API key (keep private)
+- `RESET_EMAIL_FROM`: sender using the verified domain, e.g. `PrimeCasa CRM <no-reply@example.com>`
+- `APP_URL`: canonical site origin, e.g. `https://crm.example.com` (local: `http://localhost:3002`)
+
+Set these in Vercel Environment Variables for Production (and Preview if required), then
+redeploy. Apply the password-reset database migration before deploying the new app:
+
+    npx prisma migrate deploy
+
+Reset links are one-time, expire after 60 minutes, and are stored only as SHA-256 hashes.
+Requests are limited to three per account in a 15-minute window. A successful reset
+invalidates the user's existing sessions.
+
 ## Connect your database
 All data goes through `storage` in `lib/crm-store.js`. Replace its two methods:
 

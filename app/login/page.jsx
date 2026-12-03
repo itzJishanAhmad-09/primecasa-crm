@@ -74,7 +74,7 @@ export default function Login() {
                 />
                 Remember me
               </label>
-              <a href="#" className="forgot-link" onClick={(e) => { e.preventDefault(); alert('Password reset coming soon.'); }}>
+              <a href="/forgot-password" className="forgot-link">
                 Forgot password?
               </a>
             </div>
