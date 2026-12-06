@@ -41,6 +41,27 @@ Reset links are one-time, expire after 60 minutes, and are stored only as SHA-25
 Requests are limited to three per account in a 15-minute window. A successful reset
 invalidates the user's existing sessions.
 
+### Phone OTP sign-in
+
+Phone sign-in sends codes through the Fast2SMS Quick SMS (`bulkV2`, route `q`) endpoint.
+Add `FAST2SMS_API_KEY` to `.env` locally and to Vercel Environment Variables. No OTP
+template ID is used; confirm that this route is enabled and permitted for your Fast2SMS
+account and intended message use.
+
+Fast2SMS OTP delivery is for Indian mobile numbers. Enter a number in E.164 format
+(for example `+919876543210`) or a 10-digit Indian mobile number; the app stores it with
+the `+91` country code. For a seeded admin, set `SEED_ADMIN_PHONE` in the same format
+before running `npm run db:seed`. Existing accounts need a unique Indian phone number
+saved to use OTP sign-in; password sign-in remains available.
+
+Before deploying, apply the OTP challenge migration:
+
+    npx prisma migrate deploy
+
+Codes are generated with a cryptographic random generator, stored as keyed hashes, expire
+after five minutes, and are one-use with a five-attempt limit. Requests have a 30-second
+resend cooldown, plus per-number limits of three requests per 15 minutes and ten per day.
+
 ## Connect your database
 All data goes through `storage` in `lib/crm-store.js`. Replace its two methods:
 

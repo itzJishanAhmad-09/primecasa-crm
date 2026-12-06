@@ -71,6 +71,24 @@ model PasswordResetToken {
   @@index([expiresAt])
 }
 
+model PhoneOtpChallenge {
+  id                     Int       @id @default(autoincrement())
+  phone                  String    @unique
+  codeHash               String
+  expiresAt              DateTime
+  attempts               Int       @default(0)
+  consumedAt             DateTime?
+  requestCount           Int       @default(0)
+  requestWindowStartedAt DateTime
+  dailyRequestCount      Int       @default(0)
+  dailyWindowStartedAt   DateTime
+  requestedAt            DateTime  @default(now())
+  createdAt              DateTime  @default(now())
+  updatedAt              DateTime  @updatedAt
+
+  @@index([expiresAt])
+}
+
 model Lead {
   id           Int        @id @default(autoincrement())
   name         String

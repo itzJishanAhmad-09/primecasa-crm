@@ -13,6 +13,10 @@
 .auth-form-box button:hover { background: #9a1515; }
 .auth-form-box button.otp-btn { background: white; color: #333; border: 1px solid #ddd; margin-top: 0.8rem; }
 .auth-form-box button.otp-btn:hover { background: #f0f0f0; }
+.auth-form-box button.otp-btn:disabled { opacity: 0.7; cursor: not-allowed; }
+.auth-form-box .otp-actions { display: flex; gap: 0.6rem; }
+.auth-form-box .otp-actions button { flex: 1; }
+.auth-form-box .otp-note { color: #666; font-size: 0.8rem; margin: 0.5rem 0 0; }
 .auth-form-box .row-between { display: flex; justify-content: space-between; align-items: center; margin-top: 1rem; font-size: 0.85rem; color: #555; }
 .auth-form-box .checkbox-row { display: flex; align-items: center; gap: 8px; }
 .auth-form-box .checkbox-row input { width: auto; margin: 0; }

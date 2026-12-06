@@ -62,7 +62,7 @@ export default function Register() {
             <input type="email" placeholder="you@company.com" value={f.email} onChange={set('email')} required />
 
             <label>Phone number</label>
-            <input type="tel" placeholder="+91" value={f.phone} onChange={set('phone')} required />
+            <input type="tel" placeholder="+91 98765 43210" value={f.phone} onChange={set('phone')} required autoComplete="tel" />
 
             <label>Team size</label>
             <select value={f.teamSize} onChange={set('teamSize')}>

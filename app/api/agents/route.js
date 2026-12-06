@@ -2,6 +2,8 @@
 
 import { prisma } from '@/lib/db';
 import { handle, requireUser, requireAdmin, requireManager, hashPassword, HttpError, readJson } from '@/lib/auth';
+import { normalizePhone } from '@/lib/phone';
+import { findUsersByPhone } from '@/lib/phone-otp';
 
 export const GET = handle(async () => {
   const user = await requireUser();
@@ -26,14 +28,16 @@ export const POST = handle(async (req) => {
   const name = typeof body.name === 'string' ? body.name.trim() : '';
   const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
   const password = typeof body.password === 'string' ? body.password : '';
+  const phone = normalizePhone(body.phone);
   const role = body.role || 'AGENT';
   const roles = creator.role === 'ADMIN' ? ['ADMIN', 'MANAGER', 'AGENT'] : ['AGENT'];
   const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
   const passwordBytes = new TextEncoder().encode(password).length;
-  if (!name || name.length > 120 || !emailPattern.test(email) || email.length > 254 ||
+  if (!name || name.length > 120 || !emailPattern.test(email) || email.length > 254 || !phone ||
       password.length < 8 || passwordBytes > 72 || !roles.includes(role)) {
-    throw new HttpError(400, 'Provide a valid name, email, password and role');
+    throw new HttpError(400, 'Provide a valid name, email, phone number, password and role');
   }
+  if ((await findUsersByPhone(phone)).length) throw new HttpError(409, 'Phone number already in use');
   const managerId = creator.role === 'MANAGER' ? creator.id : body.managerId;
   let assignedManagerId = null;
   if (role === 'AGENT' && managerId !== undefined && managerId !== null && managerId !== '') {
@@ -53,6 +57,7 @@ export const POST = handle(async (req) => {
         name,
         email,
         passwordHash: await hashPassword(password),
+        phone,
         role,
         managerId: role === 'AGENT' ? assignedManagerId : null,
       },

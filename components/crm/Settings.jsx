@@ -3,7 +3,7 @@ import { useState } from 'react';
 
 export default function Settings({ properties, users, user, onAddProperty, onRemoveProperty, onAddAgent }) {
   const [prop, setProp] = useState({ n: '', t: '', p: '', u: '' });
-  const [agent, setAgent] = useState({ name: '', email: '', password: '', role: 'AGENT', managerId: '' });
+  const [agent, setAgent] = useState({ name: '', email: '', phone: '', password: '', role: 'AGENT', managerId: '' });
   const [err, setErr] = useState('');
   const isAdmin = user?.role === 'ADMIN';
   const managers = users.filter((u) => u.role === 'MANAGER');
@@ -16,7 +16,7 @@ export default function Settings({ properties, users, user, onAddProperty, onRem
 
   async function addAgent(e) {
     e.preventDefault(); setErr('');
-    try { await onAddAgent(agent); setAgent({ name: '', email: '', password: '', role: 'AGENT', managerId: '' }); }
+    try { await onAddAgent(agent); setAgent({ name: '', email: '', phone: '', password: '', role: 'AGENT', managerId: '' }); }
     catch (e) { setErr(e.message || 'Failed to add user'); }
   }
 
@@ -67,6 +67,7 @@ export default function Settings({ properties, users, user, onAddProperty, onRem
         <form onSubmit={addAgent} className="crm-row" style={{ marginTop: 12 }}>
           <input placeholder="Name" value={agent.name} onChange={e => setAgent({ ...agent, name: e.target.value })} required />
           <input type="email" placeholder="Email" value={agent.email} onChange={e => setAgent({ ...agent, email: e.target.value })} required />
+          <input type="tel" placeholder="Phone (+91 98765 43210)" value={agent.phone} onChange={e => setAgent({ ...agent, phone: e.target.value })} required autoComplete="tel" />
           <input type="password" placeholder="Password (8+)" value={agent.password} onChange={e => setAgent({ ...agent, password: e.target.value })} required minLength={8} />
           <select value={agent.role} onChange={e => setAgent({ ...agent, role: e.target.value })}>
             <option value="AGENT">Agent</option>
